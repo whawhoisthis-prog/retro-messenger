@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retro Messenger Pro</title>
+  <!-- Supabase JS SDK (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+
+    :root{
+      --bg:#008080;--win:#d4d0c8;--bl:#ffffff;--bd:#404040;
+      --bs:#808080;--text:#000;--hdr:linear-gradient(90deg,#000080,#1084d0);
+      --chat:#ffffff;--my:#e2f0d9;--other:#e1f5fe;--sys:#fff2cc;
+    }
+    body.dark{
+      --bg:#0d1117;--win:#1e2127;--bl:#3a3f4b;--bd:#0d1117;
+      --bs:#2d333b;--text:#cdd9e5;--hdr:linear-gradient(90deg,#1a1a2e,#16213e);
+      --chat:#161b22;--my:#1b3a1b;--other:#0d2233;--sys:#2a2500;
+    }
+
+    body{
+      background:var(--bg);
+      font-family:"MS Sans Serif",Tahoma,sans-serif;
+      font-size:11px;color:var(--text);
+      height:100vh;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;
+    }
+
+    /* ── SETUP SCREEN ── */
+    #setupScreen{
+      background:var(--win);border:2px solid;
+      border-color:var(--bl) var(--bd) var(--bd) var(--bl);
+      width:420px;box-shadow:4px 4px 15px rgba(0,0,0,.45);
+    }
+    #setupScreen .tb{
+      background:var(--hdr);padding:4px 8px;color:#fff;
+      font-weight:bold;display:flex;justify-content:space-between;align-items:center;
+    }
+    #setupScreen .body{padding:18px;display:flex;flex-direction:column;gap:12px;}
+    #setupScreen h2{font-size:14px;text-align:center;}
+    .note{font-size:10px;color:#666;line-height:1.5;}
+    body.dark .note{color:#888;}
+    .fg{display:flex;flex-direction:column;gap:4px;}
+    .fg label{font-weight:bold;}
+    .ri{
+      background:var(--chat);color:var(--text);
+      border:2px solid;border-color:var(--bs) var(--bl) var(--bl) var(--bs);
+      padding:4px 6px;font-family:inherit;font-size:12px;outline:none;width:100%;
+    }
+    .err{color:red;font-size:11px;display:none;}
+
+    /* ── MAIN APP ── */
+    #app{
+      display:none;width:920px;height:640px;
+      background:var(--win);border:2px solid;
+      border-color:var(--bl) var(--bd) var(--bd) var(--bl);
+      flex-direction:column;box-shadow:4px 4px 15px rgba(0,0,0,.45);
+    }
+    .titlebar{
+      background:var(--hdr);padding:3px 6px;color:#fff;font-weight:bold;
+      display:flex;justify-content:space-between;align-items:center;flex-shrink:0;
+    }
+    .tbb{
+      width:16px;height:14px;background:var(--win);border:2px solid;
+      border-color:var(--bl) var(--bd) var(--bd) var(--bl);
+      font-size:9px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#000;
+    }
+    .toolbar{
+      display:flex;gap:4px;padding:3px 4px;background:var(--win);
+      border-bottom:2px solid var(--bs);align-items:center;flex-wrap:wrap;flex-shrink:0;
+    }
+    .btn{
+      background:var(--win);color:var(--text);border:2px solid;
+      border-color:var(--bl) var(--bd) var(--bd) var(--bl);
+      padding:2px 7px;font-family:inherit;cursor:pointer;font-size:11px;white-space:nowrap;
+    }
+    .btn:active{border-color:var(--bd) var(--bl) var(--bl) var(--bd);}
+    .rs{
+      background:var(--win);color:var(--text);border:2px solid;
+      border-color:var(--bs) var(--bl) var(--bl) var(--bs);
+      padding:2px 4px;font-family:inherit;font-size:11px;outline:none;
+    }
+
+    /* layout */
+    .app-body{flex:1;display:flex;overflow:hidden;}
+
+    /* sidebar */
+    #sidebar{
+      width:175px;min-width:175px;border-right:2px solid var(--bs);
+      display:flex;flex-direction:column;background:var(--win);
+    }
+    .sh{background:var(--hdr);color:#fff;padding:4px 6px;font-weight:bold;font-size:11px;}
+    #userList{flex:1;overflow-y:auto;padding:4px;display:flex;flex-direction:column;gap:2px;}
+    .uitem{
+      display:flex;align-items:center;gap:5px;padding:3px 5px;
+      cursor:pointer;border:1px solid transparent;border-radius:2px;
+    }
+    .uitem:hover{background:rgba(0,0,128,.08);border-color:#aaa;}
+    .uitem.me{font-weight:bold;}
+    .sdot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+    .sdot.online{background:#00c851;} .sdot.away{background:#ffa500;}
+    .sdot.busy{background:#f44;} .sdot.offline{background:#aaa;}
+    .avsm{
+      width:24px;height:24px;background:#c0c0c0;border:1px solid #000;
+      display:flex;align-items:center;justify-content:center;
+      font-weight:bold;font-size:11px;flex-shrink:0;
+      background-size:cover;background-position:center;
+    }
+
+    /* chat area */
+    #chatArea{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+    .chat-tabs{
+      display:flex;gap:2px;background:var(--win);
+      padding:4px 4px 0;border-bottom:1px solid var(--bs);
+      overflow-x:auto;flex-shrink:0;
+    }
+    .tabBtn{
+      background:var(--win);border:2px solid;
+      border-color:var(--bl) var(--bd) transparent var(--bl);
+      padding:3px 10px;cursor:pointer;font-size:11px;font-weight:bold;white-space:nowrap;
+    }
+    .tabBtn.active{background:var(--chat);border-bottom:2px solid var(--chat);margin-bottom:-1px;}
+    .tc{margin-left:4px;font-size:9px;color:#888;cursor:pointer;}
+    .tc:hover{color:red;}
+    .udot{
+      display:inline-block;width:7px;height:7px;background:red;
+      border-radius:50%;margin-left:4px;vertical-align:middle;
+    }
+    #chatBox{
+      flex:1;overflow-y:auto;background:var(--chat);border:2px solid;
+      border-color:var(--bs) var(--bl) var(--bl) var(--bs);
+      margin:4px;padding:6px;display:flex;flex-direction:column;gap:6px;
+    }
+    #typer{padding:2px 10px;font-style:italic;color:#888;font-size:10px;min-height:16px;}
+
+    /* stickers panel */
+    #stPanel{
+      display:flex;gap:6px;padding:3px 6px;background:var(--win);
+      border-top:1px solid var(--bs);overflow-x:auto;align-items:center;
+      min-height:44px;flex-shrink:0;
+    }
+    .st{
+      padding:3px 7px;border:2px solid #000;border-radius:4px;font-weight:bold;
+      font-size:14px;cursor:pointer;white-space:nowrap;
+      box-shadow:2px 2px 0 rgba(0,0,0,.2);user-select:none;flex-shrink:0;
+    }
+
+    /* input */
+    .input-area{display:flex;gap:4px;padding:4px;align-items:flex-end;flex-shrink:0;}
+    textarea{
+      flex:1;height:50px;background:var(--chat);color:var(--text);border:2px solid;
+      border-color:var(--bs) var(--bl) var(--bl) var(--bs);
+      font-family:inherit;font-size:11px;padding:4px;resize:none;outline:none;
+    }
+    #imgBadge{
+      display:none;align-items:center;gap:4px;font-size:10px;color:#00a;
+      padding:2px 4px;background:#e8f4ff;border:1px solid #aad;
+      margin:0 4px 2px;
+    }
+
+    /* statusbar */
+    .sbar{
+      border-top:2px solid var(--bs);padding:2px 6px;
+      display:flex;justify-content:space-between;align-items:center;flex-shrink:0;
+    }
+    #connBadge{padding:1px 6px;font-size:10px;font-weight:bold;border-radius:2px;}
+    #connBadge.ok{background:#00c851;color:#fff;}
+    #connBadge.no{background:#f44;color:#fff;}
+    #connBadge.wait{background:#ffa500;color:#fff;}
+
+    /* messages */
+    .msg{
+      padding:5px 7px;max-width:78%;word-wrap:break-word;
+      border:1px solid var(--bs);display:flex;gap:6px;align-items:flex-start;
+    }
+    .msg.mine{align-self:flex-end;background:var(--my);color:#000;border-color:#6aab39;}
+    .msg.theirs{align-self:flex-start;background:var(--other);color:#000;border-color:#0288d1;}
+    .msg.sys{
+      align-self:center;background:var(--sys);color:#555;
+      border-color:#e6ac00;font-style:italic;font-size:10px;
+      padding:3px 10px;max-width:90%;
+    }
+    body.dark .msg.mine{color:#c8e6c9;}
+    body.dark .msg.theirs{color:#b3e5fc;}
+    body.dark .msg.sys{color:#ffe082;}
+    .mc{flex:1;}
+    .mc b{font-size:11px;}
+    .mtime{font-size:9px;color:#888;float:right;margin-left:8px;}
+    .mtxt{display:block;margin-top:2px;white-space:pre-wrap;}
+    .mimg{max-width:220px;max-height:160px;display:block;margin-top:4px;border:1px solid #808080;cursor:pointer;}
+    .mst{
+      display:inline-block;padding:6px 12px;border:2px solid #000;border-radius:6px;
+      font-size:15px;font-weight:bold;margin-top:4px;box-shadow:3px 3px 0 rgba(0,0,0,.25);
+    }
+    .av{
+      width:30px;height:30px;background:#c0c0c0;border:1px solid #000;
+      display:flex;align-items:center;justify-content:center;
+      font-weight:bold;font-size:13px;flex-shrink:0;
+      background-size:cover;background-position:center;
+    }
+
+    /* modal */
+    .mo{
+      display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);
+      align-items:center;justify-content:center;z-index:100;
+    }
+    .mo.open{display:flex;}
+    .mw{
+      background:var(--win);border:2px solid;border-color:var(--bl) var(--bd) var(--bd) var(--bl);
+      min-width:300px;max-width:440px;box-shadow:4px 4px 10px rgba(0,0,0,.5);
+    }
+    .mw .tb{background:var(--hdr);color:#fff;padding:4px 8px;font-weight:bold;font-size:11px;display:flex;justify-content:space-between;}
+    .mb{padding:16px;display:flex;flex-direction:column;gap:10px;}
+    .mf{display:flex;justify-content:flex-end;gap:6px;padding:8px 16px;border-top:1px solid var(--bs);}
+
+    ::-webkit-scrollbar{width:8px;height:8px;}
+    ::-webkit-scrollbar-track{background:var(--win);}
+    ::-webkit-scrollbar-thumb{background:#808080;border:1px solid var(--bs);}
+  </style>
+</head>
+<body>
+
+<!-- ══ SETUP SCREEN ══ -->
+<div id="setupScreen">
+  <div class="tb">
+    <span>⚙️ Настройка — Retro Messenger</span>
+    <div class="tbb" onclick="toggleTheme()">◑</div>
+  </div>
+  <div class="body">
+    <h2>💬 Retro Messenger Pro</h2>
+    <p class="note">
+      Мессенджер работает прямо через <b>Supabase</b> — никакого сервера не нужно.<br>
+      Введи данные своего Supabase-проекта и имя, и всё готово!
+    </p>
+
+    <div class="fg">
+      <label>Supabase Project URL:</label>
+      <input class="ri" id="cfgUrl" type="text" placeholder="https://xxxx.supabase.co"
+        value="">
+    </div>
+    <div class="fg">
+      <label>Supabase Anon Key:</label>
+      <input class="ri" id="cfgKey" type="text" placeholder="eyJhbGci...">
+    </div>
+    <div class="fg">
+      <label>Твоё имя:</label>
+      <input class="ri" id="cfgName" type="text" placeholder="Минимум 2 символа" maxlength="30"
+        onkeydown="if(event.key==='Enter')doStart()">
+    </div>
+    <div id="cfgErr" class="err"></div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn" onclick="doStart()" style="padding:4px 20px;font-size:12px;">▶ Войти</button>
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="saveKeys" checked> Запомнить настройки
+      </label>
+    </div>
+    <details>
+      <summary style="cursor:pointer;font-weight:bold;font-size:11px;">📋 Как настроить Supabase?</summary>
+      <div class="note" style="margin-top:8px;">
+        1. Зарегистрируйся на <b>supabase.com</b><br>
+        2. Создай новый проект<br>
+        3. Открой <b>SQL Editor</b> и выполни SQL из файла <code>supabase_setup.sql</code><br>
+        4. Перейди в <b>Settings → API</b> — скопируй URL и anon key<br>
+        5. В <b>Storage</b> создай bucket <code>messenger-images</code> (Public: ✅)<br>
+        6. Вставь эти данные выше и нажми «Войти»
+      </div>
+    </details>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ══ -->
+<div id="app">
+  <div class="titlebar">
+    <span id="titleTxt">📡 Retro Messenger Pro</span>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <span id="connBadge" class="wait">Подкл...</span>
+      <div style="display:flex;gap:2px;">
+        <div class="tbb" onclick="toggleTheme()" title="Тема">◑</div>
+        <div class="tbb" onclick="doLogout()" title="Выйти">✕</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn" onclick="openMo('stMo')">🏷 Стикер</button>
+    <button class="btn" onclick="document.getElementById('fi').click()">📎 Фото</button>
+    <input type="file" id="fi" accept="image/*" style="display:none" onchange="onFile(event)">
+    <button class="btn" onclick="clearChat()">🗑 Очистить</button>
+    <div style="flex:1"></div>
+    <label>Статус:</label>
+    <select class="rs" id="stSel" onchange="changeStatus()">
+      <option value="online">🟢 Онлайн</option>
+      <option value="away">🟡 Отошёл</option>
+      <option value="busy">🔴 Занят</option>
+    </select>
+    <b id="myBadge" style="padding:0 6px;"></b>
+    <b id="clock" style="color:#00f;min-width:60px;text-align:right;"></b>
+  </div>
+
+  <div class="app-body">
+    <div id="sidebar">
+      <div class="sh">👥 Онлайн</div>
+      <div id="userList"></div>
+    </div>
+    <div id="chatArea">
+      <div class="chat-tabs" id="tabsBar">
+        <div class="tabBtn active" id="tab-global" onclick="switchTab('global')">🌐 Общий</div>
+      </div>
+      <div id="chatBox"></div>
+      <div id="typer"></div>
+      <div id="stPanel"><span style="font-weight:bold;flex-shrink:0;">Стикеры:</span></div>
+      <div id="imgBadge">
+        📎 <span id="imgName"></span>
+        <span style="cursor:pointer;color:red;" onclick="clearImg()">✕</span>
+      </div>
+      <div class="input-area">
+        <textarea id="msgIn" placeholder="Напиши сообщение… (Enter — отправить, Shift+Enter — перенос)"
+          onkeydown="onKey(event)" oninput="onTyping()"></textarea>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <button class="btn" onclick="sendMsg()" style="padding:6px 12px;">📤 Отправить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sbar">
+    <span id="statusTxt">Готов</span>
+    <span id="onlineC">Онлайн: 0</span>
+  </div>
+</div>
+
+<!-- ══ STICKER MODAL ══ -->
+<div class="mo" id="stMo">
+  <div class="mw">
+    <div class="tb"><span>🏷 Создать стикер</span><div class="tbb" onclick="closeMo('stMo')">✕</div></div>
+    <div class="mb">
+      <div class="fg"><label>Текст:</label>
+        <input class="ri" id="stTxt" type="text" placeholder="🔥 LOL!" maxlength="40" oninput="prevSt()">
+      </div>
+      <div style="display:flex;gap:12px;">
+        <div class="fg"><label>Фон:</label><input type="color" id="stBg" value="#ffe066" oninput="prevSt()"></div>
+        <div class="fg"><label>Текст:</label><input type="color" id="stClr" value="#000000" oninput="prevSt()"></div>
+      </div>
+      <div id="stPrev" style="padding:8px 14px;border:2px solid #000;border-radius:6px;font-size:16px;font-weight:bold;display:inline-block;box-shadow:3px 3px 0 rgba(0,0,0,.2);">Превью</div>
+    </div>
+    <div class="mf">
+      <button class="btn" onclick="createSt()">✅ Создать</button>
+      <button class="btn" onclick="closeMo('stMo')">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════════════════════════
+let sb = null;          // supabase client
+let me = null;          // { id, username }
+let activeRoom = 'global';
+let tabs = new Map();   // roomId → { label, permanent, unread }
+let pendingImg = null;  // { base64, name, mimeType }
+let typingTimer = null;
+let realtimeCh = null;  // global realtime channel
+let privateChs = {};    // roomId → channel
+
+let stickers = [
+  { text:'😂 LOL!',  bg:'#ffe066', color:'#000' },
+  { text:'👍 ОК!',   bg:'#c8f7c5', color:'#000' },
+  { text:'🔥 FIRE',  bg:'#ff6b35', color:'#fff' },
+  { text:'💙 GG',    bg:'#3498db', color:'#fff' },
+  { text:'🐱 Мяу',   bg:'#f8bbd0', color:'#000' },
+];
+
+tabs.set('global', { label:'🌐 Общий', permanent:true, unread:0 });
+
+// ══════════════════════════════════════════════════════════════════════════════
+// CLOCK
+// ══════════════════════════════════════════════════════════════════════════════
+setInterval(() => {
+  const el = document.getElementById('clock');
+  if (el) el.textContent = new Date().toLocaleTimeString('ru-RU');
+}, 1000);
+
+// ══════════════════════════════════════════════════════════════════════════════
+// THEME & PERSIST
+// ══════════════════════════════════════════════════════════════════════════════
+function toggleTheme() { document.body.classList.toggle('dark'); }
+
+function loadSaved() {
+  try {
+    const u = localStorage.getItem('rm_url');
+    const k = localStorage.getItem('rm_key');
+    if (u) document.getElementById('cfgUrl').value = u;
+    if (k) document.getElementById('cfgKey').value = k;
+  } catch {}
+}
+loadSaved();
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SETUP / LOGIN
+// ══════════════════════════════════════════════════════════════════════════════
+async function doStart() {
+  const url  = document.getElementById('cfgUrl').value.trim();
+  const key  = document.getElementById('cfgKey').value.trim();
+  const name = document.getElementById('cfgName').value.trim();
+  const errEl = document.getElementById('cfgErr');
+  errEl.style.display = 'none';
+
+  if (!url || !url.startsWith('https://')) return showErr('Неверный Supabase URL');
+  if (!key || key.length < 20)              return showErr('Неверный Anon Key');
+  if (name.length < 2)                      return showErr('Имя от 2 символов');
+
+  if (document.getElementById('saveKeys').checked) {
+    try { localStorage.setItem('rm_url', url); localStorage.setItem('rm_key', key); } catch {}
+  }
+
+  // Инициализируем Supabase
+  sb = supabase.createClient(url, key);
+
+  // Проверка соединения
+  const { error: pingErr } = await sb.from('users').select('id').limit(1);
+  if (pingErr) return showErr('Ошибка Supabase: ' + pingErr.message + '\n(Проверь URL, key и что таблицы созданы)');
+
+  // Upsert пользователя
+  const { data: user, error: uErr } = await sb
+    .from('users')
+    .upsert({ username: name, status: 'online', last_seen: new Date().toISOString() },
+             { onConflict: 'username' })
+    .select().single();
+
+  if (uErr) return showErr('Ошибка входа: ' + uErr.message);
+  me = user;
+
+  startApp();
+  function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+}
+
+function doLogout() {
+  if (sb && me) {
+    sb.from('users').update({ status:'offline' }).eq('id', me.id).then(() => {});
+  }
+  if (realtimeCh) sb?.removeChannel(realtimeCh);
+  Object.values(privateChs).forEach(ch => sb?.removeChannel(ch));
+  sb = null; me = null; realtimeCh = null; privateChs = {};
+  tabs = new Map(); tabs.set('global',{label:'🌐 Общий',permanent:true,unread:0});
+  activeRoom = 'global';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('setupScreen').style.display = 'block';
+  document.getElementById('chatBox').innerHTML = '';
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// APP START
+// ══════════════════════════════════════════════════════════════════════════════
+async function startApp() {
+  document.getElementById('setupScreen').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  document.getElementById('myBadge').textContent = `👤 ${me.username}`;
+  document.getElementById('titleTxt').textContent = `📡 Retro Messenger — ${me.username}`;
+
+  setBadge('wait', 'Подкл...');
+
+  await loadHistory('global');
+  renderStickers();
+  subscribeGlobal();
+  subscribePresence();
+  startPresenceHeartbeat();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// REALTIME — GLOBAL MESSAGES
+// ══════════════════════════════════════════════════════════════════════════════
+function subscribeGlobal() {
+  realtimeCh = sb.channel('global-messages')
+    .on('postgres_changes', {
+      event: 'INSERT',
+      schema: 'public',
+      table: 'messages',
+      filter: `room=eq.global`
+    }, async (payload) => {
+      const msg = await enrichMsg(payload.new);
+      if (activeRoom === 'global') appendMsg(msg);
+      else bumpUnread('global');
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') setBadge('ok', 'Онлайн');
+      else if (status === 'CHANNEL_ERROR') setBadge('no', 'Ошибка');
+    });
+}
+
+function subscribeRoom(roomId) {
+  if (privateChs[roomId]) return; // уже подписан
+  privateChs[roomId] = sb.channel(`room-${roomId}`)
+    .on('postgres_changes', {
+      event: 'INSERT',
+      schema: 'public',
+      table: 'messages',
+      filter: `room=eq.${roomId}`
+    }, async (payload) => {
+      const msg = await enrichMsg(payload.new);
+      if (activeRoom === roomId) appendMsg(msg);
+      else bumpUnread(roomId);
+    })
+    .subscribe();
+
+  // Typing через Broadcast (не требует таблицы)
+  privateChs[roomId]
+    .on('broadcast', { event: 'typing' }, ({ payload }) => {
+      if (payload.userId !== me.id && activeRoom === roomId) {
+        document.getElementById('typer').textContent = `✏️ ${payload.username} печатает...`;
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => {
+          document.getElementById('typer').textContent = '';
+        }, 2000);
+      }
+    });
+}
+
+// Typing broadcast для глобального чата
+function setupGlobalTyping() {
+  if (!realtimeCh) return;
+  realtimeCh.on('broadcast', { event: 'typing' }, ({ payload }) => {
+    if (payload.userId !== me.id && activeRoom === 'global') {
+      document.getElementById('typer').textContent = `✏️ ${payload.username} печатает...`;
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => {
+        document.getElementById('typer').textContent = '';
+      }, 2000);
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PRESENCE (онлайн список)
+// ══════════════════════════════════════════════════════════════════════════════
+let presenceCh = null;
+
+function subscribePresence() {
+  presenceCh = sb.channel('presence-room', { config: { presence: { key: String(me.id) } } })
+    .on('presence', { event: 'sync' }, () => {
+      const state = presenceCh.presenceState();
+      const users = Object.values(state).flat().map(u => u);
+      renderUserList(users);
+      document.getElementById('onlineC').textContent = `Онлайн: ${users.length}`;
+    })
+    .subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        await presenceCh.track({
+          id: me.id,
+          name: me.username,
+          status: document.getElementById('stSel').value
+        });
+      }
+    });
+}
+
+// Fallback: обновляем статус в БД каждые 30 сек
+function startPresenceHeartbeat() {
+  setInterval(() => {
+    if (sb && me) {
+      sb.from('users')
+        .update({ status: document.getElementById('stSel').value, last_seen: new Date().toISOString() })
+        .eq('id', me.id).then(() => {});
+    }
+  }, 30000);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// HISTORY
+// ══════════════════════════════════════════════════════════════════════════════
+async function loadHistory(room) {
+  document.getElementById('chatBox').innerHTML = '';
+  const { data, error } = await sb
+    .from('messages')
+    .select('*, sender:users!messages_sender_id_fkey(id, username)')
+    .eq('room', room)
+    .order('created_at', { ascending: true })
+    .limit(100);
+
+  if (error) { addSys('Ошибка загрузки истории: ' + error.message); return; }
+  (data || []).forEach(m => appendMsg(m, true));
+  const cb = document.getElementById('chatBox');
+  cb.scrollTop = cb.scrollHeight;
+}
+
+async function enrichMsg(raw) {
+  if (raw.sender) return raw;
+  const { data } = await sb.from('users').select('id, username').eq('id', raw.sender_id).single();
+  return { ...raw, sender: data };
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SEND MESSAGE
+// ══════════════════════════════════════════════════════════════════════════════
+async function sendMsg() {
+  const input = document.getElementById('msgIn');
+  const text = input.value.trim();
+  if (!text && !pendingImg) return;
+  input.value = '';
+
+  let imageUrl = null;
+  if (pendingImg) {
+    imageUrl = await uploadImg(pendingImg);
+    clearImg();
+  }
+
+  const { error } = await sb.from('messages').insert({
+    sender_id: me.id,
+    room: activeRoom,
+    text: text || null,
+    image_url: imageUrl || null,
+  });
+
+  if (error) addSys('Ошибка отправки: ' + error.message);
+}
+
+async function sendSticker(idx) {
+  const st = stickers[idx];
+  const { error } = await sb.from('messages').insert({
+    sender_id: me.id,
+    room: activeRoom,
+    sticker_data: JSON.stringify(st)
+  });
+  if (error) addSys('Ошибка: ' + error.message);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// IMAGE UPLOAD → Supabase Storage
+// ══════════════════════════════════════════════════════════════════════════════
+async function uploadImg({ base64, mimeType }) {
+  try {
+    const raw = base64.replace(/^data:.*?;base64,/, '');
+    const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+    const ext = mimeType === 'image/png' ? 'png' : 'jpg';
+    const name = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const { error } = await sb.storage.from('messenger-images').upload(name, bytes, { contentType: mimeType });
+    if (error) throw error;
+    const { data } = sb.storage.from('messenger-images').getPublicUrl(name);
+    return data.publicUrl;
+  } catch (e) {
+    console.warn('Storage upload failed, using base64 fallback:', e.message);
+    return base64; // fallback — сохраним base64 прямо в БД (лимит ~1MB)
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RENDER MESSAGE
+// ══════════════════════════════════════════════════════════════════════════════
+function appendMsg(msg, historical = false) {
+  const cb = document.getElementById('chatBox');
+  const isMe = msg.sender_id === me.id || msg.sender?.id === me.id;
+  const sender = msg.sender || { username: '?', id: msg.sender_id };
+  const time = new Date(msg.created_at).toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+  const init = (sender.username || '?').charAt(0).toUpperCase();
+
+  let body = '';
+  if (msg.text) {
+    const esc = msg.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    body += `<span class="mtxt">${esc}</span>`;
+  }
+  if (msg.image_url) {
+    const safeUrl = msg.image_url.replace(/"/g,'%22');
+    body += `<img src="${safeUrl}" class="mimg" onclick="window.open('${safeUrl}','_blank')" alt="Фото">`;
+  }
+  if (msg.sticker_data) {
+    try {
+      const st = typeof msg.sticker_data === 'string' ? JSON.parse(msg.sticker_data) : msg.sticker_data;
+      body += `<div class="mst" style="background:${st.bg};color:${st.color};">${st.text}</div>`;
+    } catch {}
+  }
+
+  const div = document.createElement('div');
+  div.className = `msg ${isMe ? 'mine' : 'theirs'}`;
+  div.innerHTML = `
+    <div class="av">${init}</div>
+    <div class="mc">
+      <b>${isMe ? 'Я' : sender.username}</b>
+      <span class="mtime">${time}</span>
+      ${body}
+    </div>`;
+  cb.appendChild(div);
+  if (!historical) cb.scrollTop = cb.scrollHeight;
+}
+
+function addSys(txt) {
+  const cb = document.getElementById('chatBox');
+  const div = document.createElement('div');
+  div.className = 'msg sys';
+  div.textContent = txt;
+  cb.appendChild(div);
+  cb.scrollTop = cb.scrollHeight;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TABS
+// ══════════════════════════════════════════════════════════════════════════════
+function renderTabs() {
+  const bar = document.getElementById('tabsBar');
+  bar.innerHTML = '';
+  for (const [roomId, info] of tabs) {
+    const btn = document.createElement('div');
+    btn.className = 'tabBtn' + (roomId === activeRoom ? ' active' : '');
+    btn.id = `tab-${roomId}`;
+    const ud = info.unread > 0 && roomId !== activeRoom ? '<span class="udot"></span>' : '';
+    const cl = info.permanent ? '' : `<span class="tc" onclick="closeTab(event,'${roomId}')">✕</span>`;
+    btn.innerHTML = `${info.label}${ud}${cl}`;
+    btn.onclick = (e) => { if (!e.target.classList.contains('tc')) switchTab(roomId); };
+    bar.appendChild(btn);
+  }
+}
+
+async function switchTab(roomId) {
+  activeRoom = roomId;
+  const tab = tabs.get(roomId);
+  if (tab) tab.unread = 0;
+  renderTabs();
+  if (roomId !== 'global') subscribeRoom(roomId);
+  await loadHistory(roomId);
+  document.getElementById('typer').textContent = '';
+}
+
+function closeTab(e, roomId) {
+  e.stopPropagation();
+  if (privateChs[roomId]) { sb.removeChannel(privateChs[roomId]); delete privateChs[roomId]; }
+  tabs.delete(roomId);
+  if (activeRoom === roomId) switchTab('global');
+  else renderTabs();
+}
+
+function bumpUnread(roomId) {
+  const tab = tabs.get(roomId);
+  if (tab) { tab.unread = (tab.unread || 0) + 1; renderTabs(); }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PRIVATE CHAT
+// ══════════════════════════════════════════════════════════════════════════════
+function openPrivate(userId, username) {
+  if (userId === me.id) return;
+  const roomId = [me.id, userId].sort((a,b)=>a-b).join('_');
+  if (!tabs.has(roomId)) {
+    tabs.set(roomId, { label:`💬 ${username}`, permanent:false, unread:0 });
+    renderTabs();
+  }
+  switchTab(roomId);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// USER LIST
+// ══════════════════════════════════════════════════════════════════════════════
+function renderUserList(users) {
+  const list = document.getElementById('userList');
+  list.innerHTML = '';
+  const sorted = [...users].sort((a,b) => {
+    if ((a.id||a.user_id) === me.id) return -1;
+    if ((b.id||b.user_id) === me.id) return 1;
+    return (a.name||'').localeCompare(b.name||'');
+  });
+  for (const u of sorted) {
+    const uid = u.id || u.user_id;
+    const uname = u.name || u.username || '?';
+    const ustatus = u.status || 'online';
+    const isSelf = uid === me.id;
+    const div = document.createElement('div');
+    div.className = 'uitem' + (isSelf ? ' me' : '');
+    div.title = isSelf ? 'Это ты' : `Личный чат с ${uname} (двойной клик)`;
+    div.innerHTML = `
+      <div class="sdot ${ustatus}"></div>
+      <div class="avsm">${uname.charAt(0).toUpperCase()}</div>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${uname}${isSelf?' (я)':''}</span>`;
+    if (!isSelf) div.ondblclick = () => openPrivate(uid, uname);
+    list.appendChild(div);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STICKERS
+// ══════════════════════════════════════════════════════════════════════════════
+function renderStickers() {
+  const panel = document.getElementById('stPanel');
+  panel.innerHTML = '<span style="font-weight:bold;flex-shrink:0;">Стикеры:</span>';
+  stickers.forEach((st, i) => {
+    const el = document.createElement('div');
+    el.className = 'st';
+    el.style.cssText = `background:${st.bg};color:${st.color};`;
+    el.textContent = st.text;
+    el.onclick = () => sendSticker(i);
+    panel.appendChild(el);
+  });
+}
+
+function createSt() {
+  const text = document.getElementById('stTxt').value.trim();
+  if (!text) return;
+  stickers.push({ text, bg: document.getElementById('stBg').value, color: document.getElementById('stClr').value });
+  renderStickers();
+  closeMo('stMo');
+}
+
+function prevSt() {
+  const p = document.getElementById('stPrev');
+  p.textContent = document.getElementById('stTxt').value || 'Превью';
+  p.style.background = document.getElementById('stBg').value;
+  p.style.color = document.getElementById('stClr').value;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TYPING
+// ══════════════════════════════════════════════════════════════════════════════
+function onTyping() {
+  const ch = activeRoom === 'global' ? realtimeCh : privateChs[activeRoom];
+  ch?.send({ type: 'broadcast', event: 'typing', payload: { userId: me.id, username: me.username } });
+  // Убрать после паузы — обрабатывается на стороне получателя
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STATUS
+// ══════════════════════════════════════════════════════════════════════════════
+async function changeStatus() {
+  const status = document.getElementById('stSel').value;
+  if (sb && me) {
+    await sb.from('users').update({ status }).eq('id', me.id);
+    if (presenceCh) await presenceCh.track({ id: me.id, name: me.username, status });
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// FILE
+// ══════════════════════════════════════════════════════════════════════════════
+function onFile(evt) {
+  const file = evt.target.files[0];
+  if (!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    pendingImg = { base64: e.target.result, name: file.name, mimeType: file.type };
+    document.getElementById('imgBadge').style.display = 'flex';
+    document.getElementById('imgName').textContent = file.name;
+  };
+  reader.readAsDataURL(file);
+  evt.target.value = '';
+}
+function clearImg() { pendingImg = null; document.getElementById('imgBadge').style.display = 'none'; }
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MISC
+// ══════════════════════════════════════════════════════════════════════════════
+function clearChat() {
+  document.getElementById('chatBox').innerHTML = '';
+  addSys('История очищена локально');
+}
+
+function onKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } }
+
+function openMo(id) { document.getElementById(id).classList.add('open'); }
+function closeMo(id) { document.getElementById(id).classList.remove('open'); }
+
+function setBadge(cls, txt) {
+  const b = document.getElementById('connBadge');
+  b.className = cls; b.textContent = txt;
+}
+</script>
+</body>
+</html>
